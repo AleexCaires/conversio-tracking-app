@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { connectToDatabase } from "./mongodb";
+import { bearerTokenFrom, isAllowedRole, verifyControlPanelToken } from "./controlPanelAuth";
 
 // Allowed origins for CORS - loaded from environment variable
 const originsEnv = process.env.ALLOWED_ORIGINS || "";
@@ -134,6 +135,49 @@ export async function revokeApiCredentials(clientName: string): Promise<boolean>
   const result = await collection.updateOne({ clientName, isActive: true }, { $set: { isActive: false } });
 
   return result.modifiedCount > 0;
+}
+
+/**
+ * The single gate for the element routes: a signed-in Control Panel user, or a service
+ * holding API credentials. Nothing else.
+ *
+ * It replaces an `isInternalDashboardRequest` check that waved a caller through when the
+ * Origin header mentioned localhost or when the request's own hostname was the production
+ * deployment. The second was true of every request the live site ever received, so the
+ * API key check never ran in production; the first was a header anyone can set. Both
+ * amounted to an unauthenticated write endpoint on the open internet.
+ *
+ * The lesson is in the shape, not just the values: authentication is something a caller
+ * proves, never something the request's own properties excuse it from.
+ *
+ * Returns null when the caller may proceed, or the Response to send when they may not.
+ */
+export async function authenticateElementRequest(request: Request): Promise<Response | null> {
+  const origin = request.headers.get("origin");
+  const headers = getCorsHeaders(origin);
+
+  const bearer = bearerTokenFrom(request);
+  if (bearer) {
+    const result = verifyControlPanelToken(bearer);
+
+    if (!result.ok) {
+      // The reason is logged rather than returned: telling a caller that their signature
+      // was valid but expired, say, maps out the check for them.
+      console.warn("[auth] Control Panel token rejected:", result.reason);
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers });
+    }
+
+    if (!isAllowedRole(result.user.role)) {
+      console.warn("[auth] role not permitted:", result.user.role, "uid:", result.user.uid);
+      return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers });
+    }
+
+    return null;
+  }
+
+  // No user token, so this must be a service: the Asana brief sync and anything else
+  // calling in from the Control Panel's backend.
+  return authenticateRequest(request);
 }
 
 /**
