@@ -92,63 +92,39 @@ export async function GET(request: NextRequest) {
 
         const isLaithwaites = element.client === "Laithwaites";
         const isSephora = element.client === "Sephora" || element.client === "SA";
-        const anyCopied = element.events.some((group: EventGroup) => group.events.some((event: Event) => event.codeCopied === true));
 
-        let processedEventGroups: EventGroup[];
-
-        if (anyCopied) {
-          processedEventGroups = element.events
-            .map((group: EventGroup): EventGroup | null => {
-              const copiedEvents = group.events.filter((event: Event) => event.codeCopied === true);
-              if (copiedEvents.length > 0) {
-                const formattedCopiedEvents = copiedEvents.map((event: Event): Event => {
-                  if (isLaithwaites && event.event === "targetClickEvent") {
-                    return {
-                      eventAction: event.eventData?.click?.clickAction,
-                      eventCategory: event.eventData?.click?.clickLocation,
-                      eventLabel: event.eventData?.click?.clickText,
-                      eventSegment: "",
-                      ...(event.triggerEvent ? { triggerEvent: event.triggerEvent } : {}),
-                    };
-                  }
-                  if (isSephora && event.event === "conversioEvent" && event.conversio) {
-                    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                    const { codeCopied, ...rest } = event;
-                    return rest;
-                  }
-                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                  const { codeCopied, ...rest } = event;
-                  return rest;
-                });
-                return { ...group, events: formattedCopiedEvents };
-              }
-              return null;
-            })
-            .filter((group: EventGroup | null): group is EventGroup => group !== null);
-        } else {
-          processedEventGroups = element.events.map((group: EventGroup): EventGroup => {
-            const formattedAllEvents = group.events.map((event: Event): Event => {
-              if (isLaithwaites && event.event === "targetClickEvent") {
-                return {
-                  eventAction: event.eventData?.click?.clickAction,
-                  eventCategory: event.eventData?.click?.clickLocation,
-                  eventLabel: event.eventData?.click?.clickText,
-                  eventSegment: "",
-                  ...(event.triggerEvent ? { triggerEvent: event.triggerEvent } : {}),
-                };
-              }
-              if (isSephora && event.event === "conversioEvent" && event.conversio) {
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                const { codeCopied, ...rest } = event;
-                return rest;
-              }
+        /*
+         * Every event, every group.
+         *
+         * This used to return only events flagged codeCopied once any one of them was,
+         * dropping whole groups that had none. That made "fetch an experience" return
+         * something less than the experience, and because the Control Panel edits by
+         * deleting and recreating from what it fetched, an edit silently discarded the
+         * events that had never been copied. Whether code has been copied is a display
+         * concern, so it belongs to whatever is doing the displaying.
+         */
+        const processedEventGroups: EventGroup[] = element.events.map((group: EventGroup): EventGroup => {
+          const formattedEvents = group.events.map((event: Event): Event => {
+            if (isLaithwaites && event.event === "targetClickEvent") {
+              return {
+                eventAction: event.eventData?.click?.clickAction,
+                eventCategory: event.eventData?.click?.clickLocation,
+                eventLabel: event.eventData?.click?.clickText,
+                eventSegment: "",
+                ...(event.triggerEvent ? { triggerEvent: event.triggerEvent } : {}),
+              };
+            }
+            if (isSephora && event.event === "conversioEvent" && event.conversio) {
               // eslint-disable-next-line @typescript-eslint/no-unused-vars
               const { codeCopied, ...rest } = event;
               return rest;
-            });
-            return { ...group, events: formattedAllEvents };
+            }
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { codeCopied, ...rest } = event;
+            return rest;
           });
-        }
+          return { ...group, events: formattedEvents };
+        });
 
         if (processedEventGroups.length === 0) {
           return null;

@@ -4,10 +4,14 @@ import { getCorsHeaders, handleOptions, generateApiCredentials } from "@/lib/api
 /**
  * API Key Generation Endpoint
  *
+ * Mints credentials that open every other API route here, so the admin secret that
+ * guards it is the most powerful value in this service. Read it from the environment
+ * when you need it; never write it into an example.
+ *
  * Usage:
  * curl -X POST http://localhost:3000/api/auth/generate-key \
  *   -H "Content-Type: application/json" \
- *   -H "x-admin-secret: xK9mP2vL7nQ4wR8tY3bF6hJ0cG5dA1sE" \
+ *   -H "x-admin-secret: $ADMIN_SECRET" \
  *   -d '{"clientName": "my-client"}'
  */
 
