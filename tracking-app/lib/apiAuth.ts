@@ -160,23 +160,33 @@ export async function authenticateElementRequest(request: Request): Promise<Resp
   if (bearer) {
     const result = verifyControlPanelToken(bearer);
 
-    if (!result.ok) {
-      // The reason is logged rather than returned: telling a caller that their signature
-      // was valid but expired, say, maps out the check for them.
-      console.warn("[auth] Control Panel token rejected:", result.reason);
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers });
+    if (result.ok) {
+      if (!isAllowedRole(result.user.role)) {
+        // A token we issued, naming a role with no business here. That is a settled
+        // answer, so it does not fall through to the service check below.
+        console.warn("[auth] role not permitted:", result.user.role, "uid:", result.user.uid);
+        return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers });
+      }
+      return null;
     }
 
-    if (!isAllowedRole(result.user.role)) {
-      console.warn("[auth] role not permitted:", result.user.role, "uid:", result.user.uid);
-      return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers });
-    }
-
-    return null;
+    /*
+     * Not one of ours, so fall through to the service check rather than refusing here.
+     *
+     * The Control Panel's proxyRequest sends a Firebase ID token in Authorization AND its
+     * API key and secret in the same request. Treating the presence of a bearer token as
+     * a commitment to that path rejected those calls with a valid API key sitting
+     * unread, which took out deletes from the Control Panel while creates, sent without
+     * an Authorization header, carried on working.
+     *
+     * A caller is authenticated if ANY credential it presents is good, not if the first
+     * one we happen to look at is.
+     */
+    console.warn("[auth] bearer token is not a Control Panel token:", result.reason);
   }
 
-  // No user token, so this must be a service: the Asana brief sync and anything else
-  // calling in from the Control Panel's backend.
+  // Either no bearer token, or one that is not ours: this must be a service, such as the
+  // Asana brief sync or the Control Panel proxying a signed-in user's request.
   return authenticateRequest(request);
 }
 
