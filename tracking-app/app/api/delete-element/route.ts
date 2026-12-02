@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { connectToDatabase } from "../../../lib/mongodb";
 import { clients } from "../../../lib/clients";
 import { ObjectId } from "mongodb";
-import { authenticateRequest, getCorsHeaders, handleOptions } from "../../../lib/apiAuth";
+import { authenticateElementRequest, getCorsHeaders, handleOptions } from "../../../lib/apiAuth";
 
 // Handle preflight OPTIONS requests
 export async function OPTIONS(request: NextRequest) {
@@ -13,16 +13,11 @@ export async function OPTIONS(request: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const origin = req.headers.get("origin");
-  const url = new URL(req.url);
 
-  const isInternalDashboardRequest = (origin && (origin.includes("localhost") || origin.includes("127.0.0.1") || origin.includes("conversio-tracking-app.vercel.app"))) || url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "conversio-tracking-app.vercel.app";
-
-  // For internal dashboard requests, allow access without API credentials.
-  // For any other callers, require valid API key/secret.
-  if (!isInternalDashboardRequest) {
-    const authError = await authenticateRequest(req);
-    if (authError) return authError;
-  }
+  // Every caller proves who they are: a signed-in Control Panel user, or a service
+  // with API credentials. There is no exemption to claim.
+  const authError = await authenticateElementRequest(req);
+  if (authError) return authError;
 
   try {
     const { client, experienceNumber } = await req.json();

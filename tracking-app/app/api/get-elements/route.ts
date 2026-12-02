@@ -1,6 +1,6 @@
 import { connectToDatabase } from "../../../lib/mongodb";
 import { Event, EventGroup, ExperienceData } from "@/types";
-import { authenticateRequest } from "../../../lib/apiAuth";
+import { authenticateElementRequest } from "../../../lib/apiAuth";
 
 interface DatabaseElement {
   _id: string;
@@ -11,24 +11,10 @@ interface DatabaseElement {
 }
 
 export async function GET(req: Request) {
-  // Allow internal dashboard (same-origin) requests without API credentials,
-  // but keep API key auth for any other callers.
-  const origin = req.headers.get("origin");
-  const url = new URL(req.url);
-
-  const isInternalDashboardRequest =
-    (origin &&
-      (origin.includes("localhost") ||
-        origin.includes("127.0.0.1") ||
-        origin.includes("conversio-tracking-app.vercel.app"))) ||
-    url.hostname === "localhost" ||
-    url.hostname === "127.0.0.1" ||
-    url.hostname === "conversio-tracking-app.vercel.app";
-
-  if (!isInternalDashboardRequest) {
-    const authError = await authenticateRequest(req);
-    if (authError) return authError;
-  }
+  // Every caller proves who they are: a signed-in Control Panel user, or a service
+  // with API credentials. There is no exemption to claim.
+  const authError = await authenticateElementRequest(req);
+  if (authError) return authError;
 
   try {
     const db = await connectToDatabase();

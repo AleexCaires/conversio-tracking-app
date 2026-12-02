@@ -19,10 +19,15 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  // Authentication removed for testing: endpoint is now public
-  //   // Check authentication
-  // const authError = await authenticateRequest(request);
-  // if (authError) return authError;
+  /*
+   * Restored. This had been commented out "for testing" and left that way, which made
+   * every client's experiment data readable by anyone who knew the URL. The Control Panel
+   * has always sent X-API-Key and X-API-Secret here, so nothing legitimate depended on it
+   * being open.
+   */
+  const authError = await authenticateRequest(request);
+  if (authError) return authError;
+
   const origin = request.headers.get("origin");
 
   try {
